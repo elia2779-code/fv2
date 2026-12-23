@@ -3,6 +3,8 @@ services:
   app:
     image: node:22-bookworm-slim
     container_name: fv2
+    networks:
+      - fv2-red
     restart: unless-stopped
     depends_on:
       - db
@@ -29,6 +31,8 @@ services:
   db:
     image: postgres:16-alpine
     container_name: fv2-db
+    networks:
+      - fv2-red
     restart: unless-stopped
     # Sin puerto publicado: solo la app de este mismo grupo puede llegar a la base de datos
     environment:
@@ -39,6 +43,10 @@ services:
       - type: bind
         source: /DATA/AppData/fv2/db
         target: /var/lib/postgresql/data
+# Red propia: ZimaOS usa la general si no se indica, y ahí la app no encuentra su base de datos
+networks:
+  fv2-red:
+    driver: bridge
 x-casaos:
   main: app
   port_map: "8620"
