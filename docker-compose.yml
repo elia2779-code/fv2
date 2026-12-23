@@ -8,7 +8,7 @@ services:
       - db
     ports:
       - target: 8080
-        published: "8504"
+        published: "8620"
         protocol: tcp
     environment:
       PORT: "8080"
@@ -41,7 +41,7 @@ services:
         target: /var/lib/postgresql/data
 x-casaos:
   main: app
-  port_map: "8504"
+  port_map: "8620"
   scheme: http
   index: /
   icon: https://raw.githubusercontent.com/elia2779-code/fv2/main/icono.png
