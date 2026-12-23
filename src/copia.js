@@ -37,6 +37,8 @@ async function importarCopia(pool, secret, password, copia) {
     datos = JSON.parse(Buffer.concat([d.update(Buffer.from(String(copia.cuerpo), 'base64')), d.final()]).toString('utf8'));
   } catch { throw fallo('No se pudo abrir la copia. Escribe la contraseña de la Fábrica Viral donde la creaste.'); }
 
+  if (!(datos.credenciales || []).length) throw fallo('Esa copia no tiene ninguna clave. Seguramente la descargaste desde fv2: descárgala desde la Fábrica Viral vieja (puerto 8501).');
+
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
@@ -62,7 +64,7 @@ async function importarCopia(pool, secret, password, copia) {
       );
     }
     await db.query('COMMIT');
-    return { ok: true, claves, buffer: Boolean(datos.buffer_token) };
+    return { ok: true, claves, total: datos.credenciales.length, buffer: Boolean(datos.buffer_token) };
   } catch (err) { await db.query('ROLLBACK').catch(() => {}); throw err; } finally { db.release(); }
 }
 

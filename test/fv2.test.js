@@ -87,7 +87,8 @@ test('copia de claves: cifrada, con contraseña, sin repetir', { skip: !process.
     await resetTables(pool); await migrate(pool);
     await assert.rejects(importarCopia(pool, 'nueva', 'otra', copia), /contraseña/);
     await assert.rejects(importarCopia(pool, 'nueva', 'x', { a: 1 }), /no es una copia/);
-    assert.deepEqual(await importarCopia(pool, 'nueva', 'contraseña1', copia), { ok: true, claves: 1, buffer: true });
+    await assert.rejects(importarCopia(pool, 'nueva', 'p', await exportarCopia(pool, 'nueva', 'p')), /no tiene ninguna clave/);
+    assert.deepEqual(await importarCopia(pool, 'nueva', 'contraseña1', copia), { ok: true, claves: 1, total: 1, buffer: true });
     assert.equal((await importarCopia(pool, 'nueva', 'contraseña1', copia)).claves, 0);
     const { rows: [c] } = await pool.query(`SELECT * FROM credentials WHERE provider_id = 'groq'`);
     assert.equal(decrypt(c.secret_enc, 'nueva'), 'clave-larga-123'); assert.deepEqual([c.label, c.position, c.options.model], ['mía', 3, 'm']);

@@ -2886,6 +2886,7 @@ async function renderSettings() {
         <form id="import-form" class="form-stack" novalidate>
           <div class="field"><label class="field-label" for="imp-file">Archivo de la copia</label><input id="imp-file" class="input" type="file" accept=".json,application/json" /></div>
           <div class="field"><label class="field-label" for="imp-pass">Contraseña de la otra Fábrica Viral</label><input id="imp-pass" class="input" type="password" autocomplete="off" /></div>
+          <div id="imp-msg" class="alert" role="status" hidden></div>
           <div class="btn-row"><button type="submit" class="btn btn-primary" id="imp-btn">Traer claves</button></div>
         </form>
         <details><summary class="small">Descargar una copia de las claves de esta</summary>
@@ -3049,24 +3050,28 @@ async function renderSettings() {
       const btn = document.getElementById('exp-btn'); btn.disabled = true;
       try {
         const copia = await api('/api/backup/export', { method: 'POST', body: { password: document.getElementById('exp-pass').value } });
-        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: 'application/json' })); a.download = 'claves-fabrica-viral.json'; a.click();
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: 'application/json' })); a.download = 'claves-fv2.json'; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         document.getElementById('exp-pass').value = ''; toast('Copia descargada.');
       } catch (err) { toast(err.message, 'error'); } finally { btn.disabled = false; }
     });
 
+    const decirImport = (tipo, texto) => { const m = document.getElementById('imp-msg'); if (m) { m.className = `alert alert-${tipo}`; m.textContent = texto; m.hidden = false; } };
+    if (state.importOk) { decirImport('success', state.importOk); state.importOk = null; }
+    document.getElementById('imp-file')?.addEventListener('change', (e) => { if (e.target.files[0]) decirImport('info', 'Archivo elegido. Falta escribir la contraseña y pulsar «Traer claves».'); });
     document.getElementById('import-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const file = document.getElementById('imp-file').files[0];
-      if (!file) { toast('Elige el archivo de la copia.', 'warn'); return; }
-      const btn = document.getElementById('imp-btn'); btn.disabled = true;
+      if (!file) { decirImport('error', 'Elige el archivo de la copia.'); return; }
+      if (!document.getElementById('imp-pass').value) { decirImport('error', 'Escribe la contraseña de la Fábrica Viral vieja.'); return; }
+      const btn = document.getElementById('imp-btn'); btn.disabled = true; decirImport('info', 'Abriendo la copia…');
       try {
         let copia; try { copia = JSON.parse(await file.text()); } catch { throw new Error('Ese archivo no es una copia de claves de Fábrica Viral.'); }
         const r = await api('/api/backup/import', { method: 'POST', body: { password: document.getElementById('imp-pass').value, copia } });
-        toast(`Listo: ${r.claves} claves nuevas${r.buffer ? ' y el token de Buffer' : ''}.`);
+        state.importOk = `Listo. ${r.claves ? `Se añadieron ${r.claves} claves` : `Las ${r.total} claves ya estaban`}${r.buffer ? ' y el token de Buffer' : ''}. Ya puedes borrar el archivo.`;
         await loadCommonData({ force: true });
         handleRoute();
-      } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
+      } catch (err) { decirImport('error', `No se trajo ninguna clave. ${err.message}`); btn.disabled = false; }
     });
 
     document.getElementById('diag-run')?.addEventListener('click', async (e) => {

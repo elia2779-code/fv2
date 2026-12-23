@@ -2286,3 +2286,5 @@ textarea {
 @media (max-width: 560px) { .style-card { flex-direction: column; align-items: flex-start; } .style-card img { width: 100%; } }
 
 [hidden] { display: none !important; }
+
+.alert-success { background: rgba(34, 224, 160, .1); border: 1px solid rgba(34, 224, 160, .35); color: #b0ffe0; }
