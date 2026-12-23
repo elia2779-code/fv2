@@ -1,0 +1,1 @@
+{"name": "fv2", "description": "Investiga un tema, crea un video vertical animado con voz, música y subtítulos en tu servidor y lo publica en Buffer.", "install": "npm ci", "build": "", "test": "npm test", "start": "node server.js", "health": "/health", "database": true}

@@ -1,0 +1,49 @@
+name: fv2
+services:
+  app:
+    image: node:22-bookworm-slim
+    container_name: fv2
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - target: 8080
+        published: "8504"
+        protocol: tcp
+    environment:
+      PORT: "8080"
+      DATA_DIR: /datos
+      DATABASE_URL: postgres://fv2@db:5432/fv2
+    volumes:
+      - type: bind
+        source: /DATA/AppData/fv2/datos
+        target: /datos
+      - type: bind
+        source: /DATA/AppData/fv2/programa
+        target: /programa
+    # Toma el arranque del repositorio; si no hay internet, usa el último que tenía
+    command:
+      - node
+      - -e
+      - "const f='/programa/arranque.js';fetch('https://raw.githubusercontent.com/elia2779-code/fv2/main/arranque.js').then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(t=>require('fs').writeFileSync(f,t)).catch(e=>console.log('Sin arranque nuevo:',e.message)).then(()=>require(f))"
+  db:
+    image: postgres:16-alpine
+    container_name: fv2-db
+    restart: unless-stopped
+    # Sin puerto publicado: solo la app de este mismo grupo puede llegar a la base de datos
+    environment:
+      POSTGRES_USER: fv2
+      POSTGRES_DB: fv2
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - type: bind
+        source: /DATA/AppData/fv2/db
+        target: /var/lib/postgresql/data
+x-casaos:
+  main: app
+  port_map: "8504"
+  scheme: http
+  index: /
+  icon: https://raw.githubusercontent.com/elia2779-code/fv2/main/icono.png
+  title:
+    en_us: fv2
