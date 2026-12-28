@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
@@ -922,10 +923,14 @@ function createApp({
 
   // Archivos estáticos del frontend
   const publicDir = path.join(__dirname, '..', 'public');
-  app.use(express.static(publicDir));
-  app.get('/', (_req, res) => {
-    res.sendFile(path.join(publicDir, 'index.html'));
+  // Cloudflare guarda app.js y styles.css durante horas: con su huella en la dirección, cada versión nueva se ve al momento
+  const huella = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(publicDir, f))).digest('hex').slice(0, 12);
+  const portada = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8').replace(/(["'])\/(app\.js|styles\.css)\1/g, (_t, c, f) => `${c}/${f}?v=${huella(f)}${c}`);
+  app.get(['/', '/index.html'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(portada);
   });
+  app.use(express.static(publicDir));
 
   // 404 para rutas /api desconocidas
   app.use('/api', (_req, res) => {
