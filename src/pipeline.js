@@ -227,6 +227,10 @@ async function runVideo(videoId, {
   );
 
   const stepsMap = await loadStepsMap(pool, videoId);
+  // Deja escrito qué proveedor y credencial se están usando en este momento
+  const enUso = (paso, previos = [], tarea = '') => ({ provider, credential, attempts }) => setStep(pool, videoId, paso, {
+    provider_id: provider, credential_label: credential, attempts: [...previos, ...attempts.map((a) => (tarea ? { ...a, tarea } : a))],
+  });
 
   for (const stepKey of STEP_ORDER) {
     const stepRow = stepsMap.get(stepKey);
@@ -261,6 +265,7 @@ async function runVideo(videoId, {
         const out = await runWithFallback({
           pool,
           step: 'research',
+          alProbar: enUso('research'),
           secret,
           providers,
           call: (provider, cred) => provider.run('research', { topic: video.topic, language: video.language }, cred, makeCtx()),
@@ -280,6 +285,7 @@ async function runVideo(videoId, {
         const out = await runWithFallback({
           pool,
           step: 'script',
+          alProbar: enUso('script'),
           secret,
           providers,
           call: (provider, cred) => provider.run('script', {
@@ -330,6 +336,7 @@ async function runVideo(videoId, {
           out = await runWithFallback({
             pool,
             step: 'storyboard',
+            alProbar: enUso('visuals'),
             secret,
             providers,
             call: (provider, cred) => provider.run('storyboard', { beats, facts, topic: video.topic, language: video.language }, cred, makeCtx()),
@@ -343,9 +350,16 @@ async function runVideo(videoId, {
         const board = { ...sanitizeStoryboard(out?.result, effectiveScript, facts), textos: beats.map((b) => b.text), ...(out ? {} : { sencillo: true }) };
         board.ilustraciones = await dibujarIlustraciones(board, beats, {
           video,
-          pedir: (input) => runWithFallback({
-            pool, step: 'illustration', secret, providers, call: (provider, cred) => provider.run('illustration', input, cred, makeCtx()),
-          }),
+          pedir: async (input) => {
+            const previos = attempts;
+            const anotar = (lista) => { attempts = [...previos, ...lista.map((a) => ({ ...a, tarea: 'Dibujos' }))]; };
+            try {
+              const r = await runWithFallback({
+                pool, step: 'illustration', secret, providers, alProbar: enUso('visuals', previos, 'Dibujos'), call: (provider, cred) => provider.run('illustration', input, cred, makeCtx()),
+              });
+              anotar(r.attempts); return r;
+            } catch (err) { anotar(err?.attempts || []); throw err; }
+          },
         });
         await setStep(pool, videoId, 'visuals', {
           status: 'done',
@@ -365,6 +379,7 @@ async function runVideo(videoId, {
         const out = await runWithFallback({
           pool,
           step: 'voice',
+          alProbar: enUso('voice'),
           prefer: proveedorDeVoz(video.voice),
           secret,
           providers,
@@ -409,6 +424,7 @@ async function runVideo(videoId, {
         const out = await runWithFallback({
           pool,
           step: 'captions',
+          alProbar: enUso('captions'),
           secret,
           providers,
           call: (provider, cred) => provider.run('captions', {
@@ -477,6 +493,8 @@ async function runVideo(videoId, {
       await setStep(pool, videoId, stepKey, {
         status: 'error',
         error: msg,
+        provider_id: null,
+        credential_label: null,
         ...(attempts ? { attempts } : {}),
         finished_now: true,
       });

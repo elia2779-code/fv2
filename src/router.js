@@ -67,7 +67,7 @@ async function markFailure(pool, credentialId, step, message) {
   await bumpUsage(pool, credentialId, step, 'failures');
 }
 
-async function runWithFallback({ pool, step, call, secret, providers, prefer = null }) {
+async function runWithFallback({ pool, step, call, secret, providers, prefer = null, alProbar = null }) {
   if (!secret) throw new Error('Falta la clave de cifrado');
   const registry = providers || null;
   const known = (id) => {
@@ -128,6 +128,8 @@ async function runWithFallback({ pool, step, call, secret, providers, prefer = n
         secret: plain,
         options: asObject(credRow.options),
       };
+      // Avisa de qué credencial se va a usar, para verla en pantalla mientras trabaja
+      if (alProbar) await alProbar({ provider: provider.id, credential: cred.label, attempts });
       const started = Date.now();
       try {
         const result = await call(provider, cred);

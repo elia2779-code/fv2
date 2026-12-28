@@ -1150,8 +1150,9 @@ function renderFlowGridHtml(video) {
     .map((st, idx) => {
       const meta = getStepMeta(st.step);
       const dur = stepDurationMs(st);
+      const enUso = st.status === 'running' && st.provider_id;
       const providerLabel = st.provider_id
-        ? `${st.provider_id}${st.credential_label ? ` · ${st.credential_label}` : ''}`
+        ? `${enUso ? 'Usando ' : ''}${st.provider_id}${st.credential_label ? ` · ${st.credential_label}` : ''}`
         : st.status === 'skipped'
           ? 'Paso omitido'
           : st.status === 'waiting'
@@ -1408,6 +1409,14 @@ function renderStepDrawer(video, stepKey) {
   }
   const meta = getStepMeta(step.step);
   const attempts = Array.isArray(step.attempts) ? step.attempts : [];
+  const enCurso = step.status === 'running' && step.provider_id
+    ? `<div class="attempt-item">
+        <div class="attempt-head">
+          <div><strong>${esc(step.provider_id)}</strong><span class="muted"> · ${esc(step.credential_label || '—')}</span></div>
+          <span class="badge status-running"><span class="badge-dot" aria-hidden="true"></span>En uso</span>
+        </div>
+      </div>`
+    : '';
   const dur = stepDurationMs(step);
   const rawOpen = state.openRawSteps.has(step.step);
   const isBusy = video.status === 'publishing';
@@ -1437,7 +1446,7 @@ function renderStepDrawer(video, stepKey) {
               <div class="kv-val">${esc(step.provider_id || '—')}</div>
             </div>
             <div class="kv-item">
-              <div class="kv-label">Credencial</div>
+              <div class="kv-label">${step.status === 'running' && step.credential_label ? 'Credencial en uso' : 'Credencial'}</div>
               <div class="kv-val">${esc(step.credential_label || '—')}</div>
             </div>
             <div class="kv-item">
@@ -1459,7 +1468,7 @@ function renderStepDrawer(video, stepKey) {
 
           <div>
             <h4 class="drawer-block-title">Intentos (${attempts.length})</h4>
-            ${attempts.length
+            ${attempts.length || enCurso
               ? `<div class="attempt-list">
                   ${attempts
                     .map(
@@ -1468,7 +1477,7 @@ function renderStepDrawer(video, stepKey) {
                       <div class="attempt-head">
                         <div>
                           <strong>${esc(a.provider || '—')}</strong>
-                          <span class="muted"> · ${esc(a.credential || '—')}</span>
+                          <span class="muted"> · ${esc(a.credential || '—')}${a.tarea ? ` · ${esc(a.tarea)}` : ''}</span>
                         </div>
                         <div class="btn-row" style="gap:6px;">
                           <span class="badge ${outcomeBadgeClass(a.outcome)}">${esc(outcomeLabel(a.outcome))}</span>
@@ -1479,6 +1488,7 @@ function renderStepDrawer(video, stepKey) {
                     </div>`,
                     )
                     .join('')}
+                  ${enCurso}
                 </div>`
               : `<p class="small muted" style="margin:0;">Sin intentos registrados para este paso.</p>`}
           </div>
