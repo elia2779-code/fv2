@@ -9,8 +9,11 @@ const GESTOS = ['normal', 'feliz', 'sorpresa'];
 const MARCOS = ['libre', 'camara', 'pelicula'];
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+// Guiones y espacios especiales que la fuente dibuja como un cuadrado vacío
+const signos = (s) => String(s ?? '').replace(/(?<![\d.,])(\d{1,3})((?:[\u00a0\u2009\u202f]\d{3})+)(?!\d)/g, (_t, a, b) => a + b.replace(/\D/g, ''))
+  .replace(/[\u2010-\u2012\u2212]/g, '-').replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, '');
 const cut = (s, n) => {
-  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  const t = signos(s).replace(/\s+/g, ' ').trim();
   if (t.length <= n) return t;
   const c = t.slice(0, n);
   return (c.lastIndexOf(' ') > n * 0.5 ? c.slice(0, c.lastIndexOf(' ')) : c).replace(/[\s,;:.]+$/, '');
@@ -20,7 +23,7 @@ const cut = (s, n) => {
 function buildBeats(script) {
   const out = [];
   const add = (role, text, keywords) => {
-    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    const t = signos(text).replace(/\s+/g, ' ').trim();
     if (t) out.push({ role, text: t, keywords: Array.isArray(keywords) ? keywords : [] });
   };
   add('gancho', script?.hook);
@@ -355,5 +358,5 @@ function captionChunks(flat, max) {
 }
 
 module.exports = {
-  PALETAS, ESTILOS, TIPOS, GESTOS, buildBeats, sanitizeStoryboard, buildTimeline, alignWords, parseNumeros, norm,
+  PALETAS, ESTILOS, TIPOS, GESTOS, buildBeats, sanitizeStoryboard, buildTimeline, alignWords, parseNumeros, norm, signos,
 };

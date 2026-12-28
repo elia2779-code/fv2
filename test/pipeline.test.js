@@ -112,7 +112,9 @@ test('pipeline: tema -> investigación -> video en revisión, reintento, publica
     assert.equal(v1.status, 'review');
     assert.equal(v1.title, 'Título base');
     assert.equal(jobs[0].storyboard.escenas[1].tipo, 'dato');
-    assert.equal(jobs[0].words.length, 2);
+    // La voz dijo la cifra con palabras; al video llegan las del guion
+    assert.ok(jobs[0].words.some((x) => x.w === '30000'));
+    assert.equal(jobs[0].words.length, 10);
     assert.ok(jobs[0].voiceFile.endsWith('voice.mp3'));
     assert.equal(v1.video_file, `videos/${id1}.mp4`);
 

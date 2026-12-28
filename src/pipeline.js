@@ -7,6 +7,7 @@ const { AllProvidersFailed, ProviderError } = require('./errors');
 const { buildBeats, sanitizeStoryboard } = require('./motor/plan');
 const motor = require('./motor');
 const { validarIlustracion } = require('./motor/ilustracion');
+const { prepararVoz, tiemposDelGuion, corregirCifras } = require('./habla');
 
 const ESTILOS = ['titulares', 'presentador'];
 const MAX_DURACION = 90;
@@ -292,6 +293,12 @@ async function runVideo(videoId, {
           throw new ProviderError('Los datos encontrados no responden al tema, así que no se escribió el guion para no inventar. Reintenta desde «Investigación» más tarde o escribe el tema con más detalle.');
         }
         if (!out.result?.scenes?.length) throw new ProviderError('La IA devolvi\u00f3 un guion vac\u00edo. Reintenta este paso.');
+        const datos = factsText(stepsMap);
+        const bien = (s) => (s ? corregirCifras(s, datos) : s);
+        out.result = {
+          ...out.result, hook: bien(out.result.hook), cta: bien(out.result.cta), title: bien(out.result.title), description: bien(out.result.description),
+          scenes: out.result.scenes.map((s) => ({ ...s, text: bien(s.text) })),
+        };
         await setStep(pool, videoId, 'script', {
           status: 'done',
           provider_id: out.provider.id,
@@ -353,7 +360,7 @@ async function runVideo(videoId, {
       } else if (stepKey === 'voice') {
         await setStep(pool, videoId, 'voice', { status: 'running', error: null, started_now: true });
         const effectiveScript = getEffectiveScript(stepsMap);
-        const text = buildNarration(effectiveScript);
+        const { texto: text, partes } = prepararVoz(buildNarration(effectiveScript), video.language);
         if (!text) throw new ProviderError('No hay texto narrado en el guion.');
         const out = await runWithFallback({
           pool,
@@ -369,6 +376,7 @@ async function runVideo(videoId, {
             duration: video.duration,
           }, cred, makeCtx()),
         });
+        if (out.result?.words) out.result.words = tiemposDelGuion(partes, out.result.words, out.result.duration);
         await setStep(pool, videoId, 'voice', {
           status: 'done',
           provider_id: out.provider.id,

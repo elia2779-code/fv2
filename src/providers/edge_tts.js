@@ -4,6 +4,7 @@ const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 const { edgeVoice } = require('../catalog');
 const { ProviderError } = require('../errors');
 const { logSafe, voiceFileRel, signedOrNull } = require('./common');
+const { alargarPausas } = require('../pausas');
 
 // El servicio de Edge usa WebSocket: no pasa por el proxy global de fetch, hay que darle un agente.
 function proxyAgent() {
@@ -88,7 +89,9 @@ module.exports = {
     const synth = typeof ctx.edgeSynthesize === 'function'
       ? await ctx.edgeSynthesize(text, voice, abs)
       : await synthesizeWithEdge(text, voice, abs);
-    const words = Array.isArray(synth?.words) ? synth.words : [];
+    let words = Array.isArray(synth?.words) ? synth.words : [];
+    // Si algo falla, la voz sale igual con sus pausas de siempre
+    try { words = await alargarPausas(abs, text, words); } catch (err) { logSafe(ctx, `No se pudieron alargar las pausas: ${err?.message || err}`); }
     const wordCount = text.split(/\s+/).filter(Boolean).length;
     const lastEnd = words.length ? Number(words[words.length - 1].end) : 0;
     const duration = lastEnd > 0 ? Math.round((lastEnd + 0.4) * 1000) / 1000 : Math.max(1, Math.round((wordCount / 2.5) * 10) / 10);
