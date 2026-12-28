@@ -159,7 +159,7 @@ async function createPost({
     channelId,
     text: textFor(service, text),
     schedulingType: 'automatic',
-    mode: 'addToQueue',
+    mode: 'shareNow', // sale en el momento, sin esperar turno en la cola
     assets: [{ video }],
   };
   const metadata = metadataFor(service, { title });

@@ -100,6 +100,17 @@ async function migrate(pool) {
     ALTER TABLE videos ADD COLUMN IF NOT EXISTS video_file text;
     ALTER TABLE videos ADD COLUMN IF NOT EXISTS hashtags jsonb;
     ALTER TABLE videos ADD COLUMN IF NOT EXISTS published_at timestamptz;
+    ALTER TABLE videos ADD COLUMN IF NOT EXISTS automatico text;
+    CREATE TABLE IF NOT EXISTS programados (
+      dia text NOT NULL,
+      hora text NOT NULL,
+      video_id int REFERENCES videos(id) ON DELETE SET NULL,
+      listo boolean NOT NULL DEFAULT false,
+      intentos int NOT NULL DEFAULT 0,
+      error text,
+      creado timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (dia, hora)
+    );
     UPDATE videos SET published_at = updated_at WHERE status = 'published' AND published_at IS NULL;
     ALTER TABLE credential_state ADD COLUMN IF NOT EXISTS last_error text;
     ALTER TABLE credential_state ADD COLUMN IF NOT EXISTS last_error_at timestamptz;
@@ -160,6 +171,7 @@ async function seed(pool) {
 async function resetTables(pool) {
   await pool.query(`
     TRUNCATE TABLE
+      programados,
       video_steps,
       videos,
       credential_usage,

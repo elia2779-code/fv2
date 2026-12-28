@@ -124,6 +124,7 @@ function normalizeScript(obj) {
     title: String(source.title || '').trim(),
     description: String(source.description || '').trim(),
     hashtags,
+    ...(source.pronunciacion && typeof source.pronunciacion === 'object' ? { pronunciacion: source.pronunciacion } : {}),
     ...(source.insuficiente === true ? { insuficiente: true } : {}),
   };
 }

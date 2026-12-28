@@ -7,7 +7,8 @@ const { AllProvidersFailed, ProviderError } = require('./errors');
 const { buildBeats, sanitizeStoryboard } = require('./motor/plan');
 const motor = require('./motor');
 const { validarIlustracion } = require('./motor/ilustracion');
-const { prepararVoz, tiemposDelGuion, corregirCifras } = require('./habla');
+const { prepararVoz, tiemposDelGuion, corregirCifras, cifrasSinRespaldo } = require('./habla');
+const { limpiarPronunciacion } = require('./pronunciacion');
 
 const ESTILOS = ['titulares', 'presentador'];
 const MAX_DURACION = 90;
@@ -113,13 +114,13 @@ async function loadStepsMap(pool, videoId) {
   return new Map(rows.map((r) => [r.step, r]));
 }
 
-async function createVideo(pool, { topic, language = 'es', voice = null, duration = 45, estilo = 'titulares' }) {
+async function createVideo(pool, { topic, language = 'es', voice = null, duration = 45, estilo = 'titulares', automatico = null }) {
   const dur = Math.max(30, Math.min(MAX_DURACION, Number(duration) || 45));
   const { rows } = await pool.query(
-    `INSERT INTO videos (topic, language, voice, duration, status, current_step, estilo)
-     VALUES ($1, $2, $3, $4, 'queued', $5, $6)
+    `INSERT INTO videos (topic, language, voice, duration, status, current_step, estilo, automatico)
+     VALUES ($1, $2, $3, $4, 'queued', $5, $6, $7)
      RETURNING id`,
-    [String(topic).trim(), String(language || 'es'), voice ? String(voice).trim() : null, dur, STEP_ORDER[0], ESTILOS.includes(estilo) ? estilo : ESTILOS[0]],
+    [String(topic).trim(), String(language || 'es'), voice ? String(voice).trim() : null, dur, STEP_ORDER[0], ESTILOS.includes(estilo) ? estilo : ESTILOS[0], automatico],
   );
   const videoId = rows[0].id;
   for (const step of STEP_ORDER) {
@@ -244,7 +245,14 @@ async function runVideo(videoId, {
         [videoId],
       );
       // Publicación automática: solo la primera vez, para no duplicar al regenerar un video ya publicado
-      if (settings.steps_enabled.auto_publish && !video.published_at && settings.hasBufferToken && settings.buffer_channels.length) {
+      let publicar = settings.steps_enabled.auto_publish || video.automatico === 'publicar';
+      // Un video del horario no lo ha visto nadie: si una cifra no está en lo investigado, espera tu revisión
+      if (publicar && video.automatico) {
+        const guion = getEffectiveScript(stepsMap);
+        const dudosas = cifrasSinRespaldo([buildNarration(guion), guion.title, guion.description].filter(Boolean).join(' . '), factsText(stepsMap));
+        if (dudosas.length) { publicar = false; await setStep(pool, videoId, 'review', { output: { aviso: `No se publicó solo: revisa estas cifras, no aparecen en la investigación: ${dudosas.join(', ')}.` } }); }
+      }
+      if (publicar && !video.published_at && settings.hasBufferToken && settings.buffer_channels.length) {
         await approveAndPublish({ pool: db, videoId, channels: settings.buffer_channels, secret, fetch: fetchImpl, bufferClient, dataDir });
       }
       return;
@@ -374,7 +382,7 @@ async function runVideo(videoId, {
       } else if (stepKey === 'voice') {
         await setStep(pool, videoId, 'voice', { status: 'running', error: null, started_now: true });
         const effectiveScript = getEffectiveScript(stepsMap);
-        const { texto: text, partes } = prepararVoz(buildNarration(effectiveScript), video.language);
+        const { texto: text, partes } = prepararVoz(buildNarration(effectiveScript), video.language, limpiarPronunciacion(effectiveScript.pronunciacion, buildNarration(effectiveScript)));
         if (!text) throw new ProviderError('No hay texto narrado en el guion.');
         const out = await runWithFallback({
           pool,

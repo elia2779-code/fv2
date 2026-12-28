@@ -1,5 +1,5 @@
 const { callFetch, logSafe, parseModelJson, normalizeScript, requireKey } = require('./common');
-const { scriptPrompt, storyboardPrompt, illustrationPrompt } = require('../prompts');
+const { temaPrompt, scriptPrompt, storyboardPrompt, illustrationPrompt } = require('../prompts');
 const { ProviderError } = require('../errors');
 
 // 'openrouter/free' elige automáticamente un modelo gratuito disponible.
@@ -79,6 +79,7 @@ module.exports = {
     return { ok: true, message: `La clave de OpenRouter es v\u00e1lida${extra}.` };
   },
   async run(step, input, cred, ctx) {
+    if (step === 'tema') return chat(cred, ctx, temaPrompt(input), (x) => x);
     if (step === 'script') return chat(cred, ctx, scriptPrompt(input));
     if (step === 'storyboard') return chat(cred, ctx, storyboardPrompt(input), (x) => x);
     if (step === 'illustration') return chat(cred, { ...ctx, timeoutMs: 150000 }, illustrationPrompt(input), (x) => (Array.isArray(x?.dibujos) ? x : { dibujos: x?.svg ? [x.svg] : [] }));

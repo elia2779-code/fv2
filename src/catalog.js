@@ -6,7 +6,7 @@ const STEPS = [
   { key: 'captions', name: 'Subt\u00edtulos', description: 'Calcula el tiempo de cada palabra.', optional: false },
   { key: 'render', name: 'Animaci\u00f3n', description: 'Dibuja el video vertical 1080\u00d71920 en tu servidor, con voz, m\u00fasica y subt\u00edtulos.', optional: false },
   { key: 'review', name: 'Revisi\u00f3n', description: 'Espera tu aprobaci\u00f3n antes de publicar.', optional: false },
-  { key: 'publish', name: 'Publicar', description: 'Crea la publicaci\u00f3n en la cola de Buffer.', optional: false },
+  { key: 'publish', name: 'Publicar', description: 'Publica el video de inmediato con Buffer.', optional: false },
 ];
 
 const SECTIONS = [

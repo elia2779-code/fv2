@@ -17,6 +17,7 @@ async function main() {
 
   const app = createApp({ pool, dataDir, secret });
   await app.locals.worker.resumePending();
+  app.locals.horario.iniciar();
 
   const server = app.listen(port, '0.0.0.0', () => {
     console.log(`fv2 escuchando en http://0.0.0.0:${port}`);

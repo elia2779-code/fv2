@@ -5,7 +5,7 @@ const {
   requireKey, pcmToWav, writeFileEnsured, voiceFileRel, signedOrNull,
 } = require('./common');
 const { ProviderError } = require('../errors');
-const { researchPrompt, scriptPrompt, storyboardPrompt, illustrationPrompt, parseFacts } = require('../prompts');
+const { temaPrompt, researchPrompt, scriptPrompt, storyboardPrompt, illustrationPrompt, parseFacts } = require('../prompts');
 
 const TEXT_MODEL = 'gemini-2.5-flash';
 const TTS_MODEL = 'gemini-2.5-flash-preview-tts';
@@ -196,6 +196,7 @@ module.exports = {
     return { ok: true, message: `Gemini respondi\u00f3 correctamente (modelo ${model}).` };
   },
   async run(step, input, cred, ctx) {
+    if (step === 'tema') return generateText(cred, ctx, temaPrompt(input), (x) => x);
     if (step === 'script') return generateText(cred, ctx, scriptPrompt(input));
     if (step === 'storyboard') return generateText(cred, ctx, storyboardPrompt(input), (x) => x);
     if (step === 'illustration') return generateText(cred, { ...ctx, timeoutMs: 150000 }, illustrationPrompt(input), (x) => (Array.isArray(x?.dibujos) ? x : { dibujos: x?.svg ? [x.svg] : [] }));

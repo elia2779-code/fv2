@@ -1,5 +1,5 @@
 const { callFetch, logSafe, parseModelJson, normalizeScript, requireKey } = require('./common');
-const { researchPrompt, scriptPrompt, storyboardPrompt, illustrationPrompt, parseFacts } = require('../prompts');
+const { temaPrompt, researchPrompt, scriptPrompt, storyboardPrompt, illustrationPrompt, parseFacts } = require('../prompts');
 const { ProviderError } = require('../errors');
 
 const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
@@ -134,6 +134,7 @@ module.exports = {
     return { ok: true, message: 'La clave de Groq es v\u00e1lida.' };
   },
   async run(step, input, cred, ctx) {
+    if (step === 'tema') return chat(cred, ctx, temaPrompt(input), (x) => x);
     if (step === 'script') return chat(cred, ctx, scriptPrompt(input));
     if (step === 'storyboard') return chat(cred, ctx, storyboardPrompt(input), (x) => x);
     if (step === 'illustration') return chat(cred, { ...ctx, timeoutMs: 150000 }, illustrationPrompt(input), (x) => (Array.isArray(x?.dibujos) ? x : { dibujos: x?.svg ? [x.svg] : [] }));

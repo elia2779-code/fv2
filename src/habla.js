@@ -1,5 +1,6 @@
 // Prepara el guion para la voz. En pantalla se ve "1986" y la voz recibe "mil novecientos ochenta y seis":
 // así ninguna voz lee cifras dígito a dígito, junta números con nombres ni se salta símbolos.
+const { comoSuena } = require('./pronunciacion');
 const { alignWords, parseNumeros, signos } = require('./motor/plan');
 
 const UNI = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
@@ -71,7 +72,7 @@ const esFem = (w) => Boolean(w) && !MASC_A.test(w) && (FEM.test(w) || FEM_E.test
 const partir = (t) => { const m = t.match(/^([¿¡"'«“‘([]*)(.*?)([.,;:!?…"'»”’)\]]*)$/su); return { pre: m[1], x: m[2], post: m[3] }; };
 
 // Devuelve [{ o: palabra del guion, d: lo que se dice }]
-function prepararEs(texto) {
+function prepararEs(texto, pron) {
   const toks = limpiarSignos(texto).split(/\s+/).filter(Boolean).map((t) => ({ o: t, ...partir(t) }));
   const w = (i) => toks[i]?.x || '';
   // Mientras no haya un signo entre medias, dos palabras van seguidas
@@ -81,6 +82,7 @@ function prepararEs(texto) {
   toks.forEach((t, i) => {
     if (/^[—–-]+$/.test(t.o)) { t.d = ''; if (i && !toks[i - 1].post) toks[i - 1].post = ','; return; }
     const x = t.x; let m;
+    const suena = comoSuena(x, pron); if (suena) { t.d = suena; return; }
     const sig = sigue(i);
     // Rangos y marcadores: 4-5, 1981-2011, 10-12%
     if ((m = x.match(/^(\d+)[-–](\d+)(%?)$/)) && decir(m[1]) && decir(m[2])) {
@@ -129,8 +131,8 @@ function prepararEs(texto) {
 }
 
 // Texto para la voz + cómo volver al guion. En otros idiomas solo se limpian los signos.
-function prepararVoz(texto, language = 'es') {
-  const partes = language === 'es' ? prepararEs(texto) : limpiarSignos(texto).split(/\s+/).filter(Boolean).map((t) => ({ o: t, d: t }));
+function prepararVoz(texto, language = 'es', pron = {}) {
+  const partes = language === 'es' ? prepararEs(texto, pron) : limpiarSignos(texto).split(/\s+/).filter(Boolean).map((t) => ({ o: t, d: t }));
   return { texto: partes.map((p) => p.d).filter(Boolean).join(' '), partes };
 }
 
@@ -169,4 +171,16 @@ function corregirCifras(texto, facts) {
   });
 }
 
-module.exports = { prepararVoz, tiemposDelGuion, corregirCifras, limpiarSignos, enLetras };
+// Antes de publicar sin que nadie lo revise: cifras del guion que no aparecen en lo investigado
+function cifrasSinRespaldo(texto, facts) {
+  const corpus = parseNumeros(limpiarSignos(facts)); const factor = { mil: 1e3, millon: 1e6, millones: 1e6, 'mil millones': 1e9, billon: 1e12, billones: 1e12 }; const out = [];
+  for (const m of limpiarSignos(texto).matchAll(new RegExp(String.raw`(?<![\d.,])(${NUM})(?:\s+(mil millones|mil|mill[oó]n|millones|bill[oó]n|billones)(?!\p{L}))?`, 'giu'))) {
+    const n = leerNumero(m[1]); if (!n) continue;
+    const v = Number(`${n.ent}${n.dec ? `.${n.dec}` : ''}`) * (factor[(m[2] || '').toLowerCase().replace('ó', 'o')] || 1);
+    if (v <= 12 && Number.isInteger(v)) continue; // suelen venir en letra
+    if (!corpus.some((c) => c === v || Math.abs(c - v) / Math.max(Math.abs(c), 1e-9) < 0.005 && !(Number.isInteger(v) && v >= 1000 && v <= 2100))) out.push(m[0]);
+  }
+  return [...new Set(out)];
+}
+
+module.exports = { cifrasSinRespaldo, prepararVoz, tiemposDelGuion, corregirCifras, limpiarSignos, enLetras };

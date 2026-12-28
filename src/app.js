@@ -15,6 +15,8 @@ const {
   normalizePublicUrl, getPublicSettings, getBufferToken, createVideo, resetFromStep, approveAndPublish, createWorker, ESTILOS, MAX_DURACION,
 } = require('./pipeline');
 
+const { crearHorario, leerConfig, guardarConfig } = require('./horario');
+
 function sendFileWithRange(req, res, filePath, contentType) {
   let stat;
   try {
@@ -111,6 +113,8 @@ function createApp({
     ...(renderVideo ? { renderVideo } : {}),
   });
   app.locals.worker = worker;
+  const horario = crearHorario({ pool, secret, providers, worker, fetch: appFetch, dataDir });
+  app.locals.horario = horario;
 
   const findProvider = (id) => {
     if (providers) {
@@ -639,6 +643,20 @@ function createApp({
     }
   });
 
+  // --- Videos automáticos ---
+  app.get('/api/programacion', auth, async (_req, res, next) => {
+    try { res.json({ config: await leerConfig(pool), ultimos: await horario.ultimos() }); } catch (err) { next(err); }
+  });
+  app.put('/api/programacion', auth, async (req, res, next) => {
+    try { res.json({ config: await guardarConfig(pool, asObj(req.body)), ultimos: await horario.ultimos() }); } catch (err) {
+      if (err?.usuario) { res.status(400).json({ error: err.message }); return; }
+      next(err);
+    }
+  });
+  app.post('/api/programacion/probar', auth, async (_req, res) => {
+    try { res.status(201).json({ id: await horario.probar() }); } catch (err) { res.status(502).json({ error: err?.message || 'No se pudo elegir un tema.' }); }
+  });
+
   // --- Copia de claves y ajustes ---
   // El archivo va cifrado con la contraseña de la cuenta: sin ella no se puede leer.
   app.post('/api/backup/export', auth, async (req, res, next) => {
@@ -822,6 +840,9 @@ function createApp({
           `SELECT status FROM video_steps WHERE video_id = $1 AND step = 'polish'`,
           [id],
         );
+        // La pantalla de edición no envía la pronunciación: se conserva la que había
+        const { rows: [antes] } = await pool.query(`SELECT output->'pronunciacion' AS p FROM video_steps WHERE video_id = $1 AND step = 'script'`, [id]);
+        if (antes?.p && !req.body.script.pronunciacion) req.body.script.pronunciacion = antes.p;
         const targetStep = polishRes.rows[0]?.status === 'done' ? 'polish' : 'script';
         await pool.query(
           `UPDATE video_steps SET output = $3::jsonb WHERE video_id = $1 AND step = $2`,

@@ -947,7 +947,7 @@ async function renderCreate() {
         </div>
 
         <div class="create-footer">
-          <span class="small muted">Vertical 1080×1920 · ${state.settings?.steps_enabled?.auto_publish ? 'Se publicará solo en Buffer al terminar' : 'Lo revisas antes de publicar en Buffer'}</span>
+          <span class="small muted">Vertical 1080×1920 · ${state.settings?.steps_enabled?.auto_publish ? 'Se publicará solo, de inmediato, al terminar' : 'Lo revisas antes de publicar en Buffer'}</span>
           <button type="submit" class="btn btn-primary btn-lg" id="create-submit">
             ${ICONS.spark}
             <span>Crear video</span>
@@ -1201,6 +1201,10 @@ function renderStepOutputReadable(step, video) {
   }
   if (!out) {
     return `<p class="small muted">Este paso todavía no ha generado salida.</p>`;
+  }
+
+  if (step.step === 'review' && out.aviso) {
+    return `<div class="alert alert-warn">${ICONS.warn}<span>${esc(out.aviso)}</span></div>`;
   }
 
   if (step.step === 'research') {
@@ -1670,7 +1674,7 @@ function renderReviewSectionHtml(video) {
           <div class="btn-row" style="justify-content:flex-end;">
             <button type="button" class="btn" id="btn-save-meta">Guardar metadatos</button>
             <button type="submit" class="btn btn-primary btn-lg" id="btn-approve-publish">
-              ${ICONS.send}<span>Aprobar y publicar en Buffer</span>
+              ${ICONS.send}<span>Aprobar y publicar ahora</span>
             </button>
           </div>
         </form>
@@ -2832,6 +2836,44 @@ async function renderSettings() {
   }
 
   let selectedChannels = Array.isArray(state.settings?.buffer_channels) ? [...state.settings.buffer_channels] : [];
+  let prog = null;
+  try { prog = await api('/api/programacion'); } catch (err) { if (err.status === 401) return; }
+
+  const horarioHtml = () => {
+    if (!prog) return '';
+    const c = prog.config; const zona = c.desde ? c.zona : (Intl.DateTimeFormat().resolvedOptions().timeZone || c.zona);
+    return `
+      <form id="prog-form" class="card form-stack" novalidate>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <h2 style="margin:0;font-size:17px;">Videos automáticos</h2>
+          <span class="badge ${c.activo ? 'badge-ok' : 'status-pending'}"><span class="badge-dot"></span>${c.activo ? `Activo · ${esc(c.horas.join(' y '))}` : 'Apagado'}</span>
+        </div>
+        <p class="small muted" style="margin:0;">A cada hora elegida, fv2 busca un dato curioso nuevo, lo investiga y crea el video. El video sale cuando termina de dibujarse, unos 20 o 30 minutos después.</p>
+        <div>
+          <div class="toggle-row">
+            <div><div class="toggle-row-title">Crear videos con horario</div></div>
+            <label class="switch"><input type="checkbox" id="prog-activo" ${c.activo ? 'checked' : ''} aria-label="Crear videos con horario" /><span class="switch-track"></span></label>
+          </div>
+          <div class="toggle-row">
+            <div><div class="toggle-row-title">Publicarlos sin mi aprobación</div>
+            <div class="toggle-row-desc">Van de inmediato a tus canales por defecto de Buffer. Si una cifra del guion no aparece en la investigación, ese video espera tu revisión.</div></div>
+            <label class="switch"><input type="checkbox" id="prog-publicar" ${c.publicar ? 'checked' : ''} aria-label="Publicarlos sin mi aprobación" /><span class="switch-track"></span></label>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div class="field" style="flex:1;min-width:130px;"><label class="field-label" for="prog-h1">Primera hora</label><input id="prog-h1" class="input" type="time" value="${esc(c.horas[0] || '')}" /></div>
+          <div class="field" style="flex:1;min-width:130px;"><label class="field-label" for="prog-h2">Segunda hora</label><input id="prog-h2" class="input" type="time" value="${esc(c.horas[1] || '')}" /></div>
+          <div class="field" style="flex:1;min-width:130px;"><label class="field-label" for="prog-estilo">Estilo</label><select id="prog-estilo" class="select"><option value="presentador" ${c.estilo === 'presentador' ? 'selected' : ''}>Presentador 3D</option><option value="titulares" ${c.estilo === 'titulares' ? 'selected' : ''}>Titulares</option></select></div>
+          <div class="field" style="flex:1;min-width:130px;"><label class="field-label" for="prog-dur">Duración</label><select id="prog-dur" class="select">${[...new Set([30, 45, 60, 75, 90, c.duracion])].sort((a, b) => a - b).map((d) => `<option value="${d}" ${d === c.duracion ? 'selected' : ''}>${d} s</option>`).join('')}</select></div>
+        </div>
+        <div class="field"><label class="field-label" for="prog-tema">Temática (opcional)</label><input id="prog-tema" class="input" type="text" maxlength="200" value="${esc(c.tematica)}" placeholder="Espacio, animales, historia…" /><span class="field-hint">Vacío: va variando. No repite temas de tus últimos videos. Hora de <strong id="prog-zona">${esc(zona)}</strong>. Usa tu idioma y tu voz por defecto.</span></div>
+        ${prog.ultimos.length ? `<div class="output-scene-list">${prog.ultimos.map((u) => `<div class="output-scene small">${esc(u.dia)} ${esc(u.hora)} · ${u.video_id ? `<a href="#/videos/${esc(u.video_id)}">${esc(u.title || u.topic)}</a> · ${esc(videoStatusLabel(u.status))}` : esc(u.error || 'Preparando…')}</div>`).join('')}</div>` : ''}
+        <div class="btn-row" style="justify-content:flex-end;">
+          <button type="button" class="btn" id="prog-probar">Crear uno ahora (sin publicar)</button>
+          <button type="submit" class="btn btn-primary" id="prog-guardar">Guardar horario</button>
+        </div>
+      </form>`;
+  };
 
   const paint = () => {
     const s = state.settings || {};
@@ -2908,6 +2950,8 @@ async function renderSettings() {
         </details>
       </section>
 
+      ${horarioHtml()}
+
       <form id="settings-form" class="settings-stack" novalidate>
         <section class="card form-stack">
           <h2 style="margin:0;font-size:17px;">Dominio público</h2>
@@ -2966,7 +3010,7 @@ async function renderSettings() {
             <div class="toggle-row">
               <div>
                 <div class="toggle-row-title">Publicar sin esperar mi aprobación</div>
-                <div class="toggle-row-desc">Al terminar, el video se envía solo a los canales por defecto de Buffer. Si está apagado, lo revisas antes.</div>
+                <div class="toggle-row-desc">Al terminar, el video se publica de inmediato en los canales por defecto de Buffer. Si está apagado, lo revisas antes.</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="set-auto-publish" ${stepsEnabled.auto_publish === true ? 'checked' : ''} aria-label="Publicar sin esperar mi aprobación" />
@@ -3032,6 +3076,23 @@ async function renderSettings() {
         toast(err.message, 'error');
       }
       paint();
+    });
+
+    document.getElementById('prog-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('prog-guardar'); btn.disabled = true;
+      const val = (id) => document.getElementById(id).value;
+      try {
+        prog = await api('/api/programacion', { method: 'PUT', body: {
+          activo: document.getElementById('prog-activo').checked, publicar: document.getElementById('prog-publicar').checked,
+          horas: [val('prog-h1'), val('prog-h2')].filter(Boolean), zona: document.getElementById('prog-zona').textContent, estilo: val('prog-estilo'), duracion: Number(val('prog-dur')), tematica: val('prog-tema'),
+        } });
+        toast(prog.config.activo ? 'Horario activado.' : 'Horario guardado (apagado).'); paint();
+      } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
+    });
+    document.getElementById('prog-probar')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm"></span><span>Buscando un tema…</span>';
+      try { const r = await api('/api/programacion/probar', { method: 'POST' }); window.location.hash = `#/videos/${r.id}`; } catch (err) { toast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Crear uno ahora (sin publicar)'; }
     });
 
     document.getElementById('btn-delete-buffer-token')?.addEventListener('click', async () => {
