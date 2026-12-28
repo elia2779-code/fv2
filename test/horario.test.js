@@ -75,8 +75,12 @@ test('el horario crea y publica un solo video por turno, y frena si hay cifras s
     const [id2] = await h.revisar(new Date('2026-12-28T23:00:10Z'));
     assert.equal((await esperar(id2)).status, 'review'); assert.equal(publicados.length, 1); assert.ok(usados[1] > 0);
     const { rows: [rev] } = await pool.query(`SELECT output FROM video_steps WHERE video_id = $1 AND step = 'review'`, [id2]); assert.match(rev.output.aviso, /1975/);
+    // Uno de cada estilo: el primero en Titulares y el segundo en Presentador 3D
+    const estilo = async (x) => (await pool.query(`SELECT estilo FROM videos WHERE id = $1`, [x])).rows[0].estilo;
+    assert.deepEqual([await estilo(id), await estilo(id2)], ['titulares', 'presentador']);
     // «Crear uno ahora» nunca publica
     anio = '1969'; const id3 = await h.probar(); assert.equal((await esperar(id3)).status, 'review'); assert.equal(publicados.length, 1);
+    assert.equal(await estilo(id3), 'titulares');
     await worker.waitIdle();
   } finally { await pool.end(); fs.rmSync(dataDir, { recursive: true, force: true }); }
 });

@@ -5,7 +5,7 @@ const { norm } = require('./motor/plan');
 
 const CLAVE = 'programacion';
 const VENTANA = 180; // minutos: si el servidor estaba apagado a esa hora, todavía lo hace
-const DEFECTO = { activo: false, horas: ['09:00', '18:00'], zona: 'America/New_York', tematica: '', estilo: 'presentador', duracion: 60, publicar: true, desde: null };
+const DEFECTO = { activo: false, horas: ['09:00', '18:00'], zona: 'America/New_York', tematica: '', estilo: 'alternar', duracion: 60, publicar: true, desde: null };
 
 const zonaValida = (z) => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return Boolean(z); } catch { return false; } };
 
@@ -14,7 +14,7 @@ function limpiarConfig(raw, previa = DEFECTO, ahora = new Date()) {
   const horas = [...new Set((Array.isArray(r.horas) ? r.horas : []).map(String).filter((h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h)))].sort().slice(0, 4);
   const c = {
     activo: r.activo === true, horas, zona: zonaValida(r.zona) ? String(r.zona) : DEFECTO.zona, tematica: String(r.tematica || '').replace(/\s+/g, ' ').trim().slice(0, 200),
-    estilo: ESTILOS.includes(r.estilo) ? r.estilo : DEFECTO.estilo, duracion: Math.max(30, Math.min(MAX_DURACION, Number(r.duracion) || 60)), publicar: r.publicar !== false,
+    estilo: [...ESTILOS, 'alternar'].includes(r.estilo) ? r.estilo : DEFECTO.estilo, duracion: Math.max(30, Math.min(MAX_DURACION, Number(r.duracion) || 60)), publicar: r.publicar !== false,
   };
   // Al activar o cambiar las horas no se recuperan las que ya pasaron hoy
   const igual = previa.activo && c.activo && previa.zona === c.zona && JSON.stringify(previa.horas) === JSON.stringify(c.horas);
@@ -71,10 +71,19 @@ function crearHorario({ pool, secret, providers, worker, fetch: fetchImpl, dataD
   const ctx = () => ({ fetch: fetchImpl || globalThis.fetch, dataDir, log: () => {} });
   let ocupado = false;
 
-  async function crear(c, publicar) {
+  // «alternar»: el primer turno del día en Titulares y el segundo en Presentador 3D.
+  // Con un solo turno (o al probar), el contrario del último video automático.
+  async function estiloDe(c, hora) {
+    if (c.estilo !== 'alternar') return c.estilo;
+    if (hora && c.horas.length > 1) return ESTILOS[c.horas.indexOf(hora) % ESTILOS.length];
+    const { rows } = await pool.query(`SELECT estilo FROM videos WHERE automatico IS NOT NULL ORDER BY id DESC LIMIT 1`);
+    return rows[0]?.estilo === ESTILOS[0] ? ESTILOS[1] : ESTILOS[0];
+  }
+
+  async function crear(c, publicar, hora = null) {
     const s = await getPublicSettings(pool); const language = s.default_language;
     const topic = await elegirTema({ pool, secret, providers, ctx, tematica: c.tematica, language });
-    const id = await createVideo(pool, { topic, language, voice: s.default_voices[language] || null, duration: c.duracion, estilo: c.estilo, automatico: publicar ? 'publicar' : 'revisar' });
+    const id = await createVideo(pool, { topic, language, voice: s.default_voices[language] || null, duration: c.duracion, estilo: await estiloDe(c, hora), automatico: publicar ? 'publicar' : 'revisar' });
     return id;
   }
 
@@ -105,7 +114,7 @@ function crearHorario({ pool, secret, providers, worker, fetch: fetchImpl, dataD
         );
         if (!rowCount) continue;
         try {
-          const id = await crear(c, c.publicar);
+          const id = await crear(c, c.publicar, t.hora);
           await pool.query(`UPDATE programados SET video_id = $3, listo = true, error = NULL WHERE dia = $1 AND hora = $2`, [t.dia, t.hora, id]);
           worker.enqueue(id); hechos.push(id);
         } catch (err) {
